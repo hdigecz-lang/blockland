@@ -1823,24 +1823,24 @@ requestAnimationFrame(loop);
 <script>
 (()=>{
 const PRE='bland-hdg-';let peer,conn,friend,nodes,fnodes,last=[],tries=0;
-const box=document.createElement('div');
-box.style.cssText='position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:9999;display:flex;gap:6px;align-items:center;direction:rtl;font:14px sans-serif;color:#fff';
-const mk=t=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='padding:6px 10px;border:0;border-radius:8px;background:#000a;color:#fff;font:14px sans-serif';box.appendChild(b);return b};
-const st=mk('👥');
-for(const e of['pointerdown','pointerup','touchstart','touchend','click','mousedown'])box.addEventListener(e,v=>v.stopPropagation());
-document.body.appendChild(box);
-const say=t=>st.textContent=t;
+const say=()=>{};
+const state=()=>[...doors.map(d=>!!d.o),...Object.values(WD).map(w=>!!w.o),!!GR.on,...houses.map((h,k)=>!!(BLB[k]&&BLB[k].on))];
+function apply(i,v){if(state()[i]===v)return;const nd=doors.length,W=Object.values(WD);
+ if(i<nd){const d=doors[i];d.o=v;set(d.x,d.y,d.z,v?0:14);set(d.x,d.y+1,d.z,v?0:15);dirty(d.x,d.z)}
+ else if(i<nd+W.length)W[i-nd].o=v;
+ else if(i===nd+W.length)gramToggle();
+ else{const k=i-nd-W.length-1;setLamp(k,v);for(const w of SWS)if(w.type==='sw'&&w.k===k)w.rk.rotation.x=v?-.25:.25}}
 let timer,seen=0,gen=0;
 function reset(){gen++;clearTimeout(timer);if(peer)peer.destroy();peer=conn=null;if(friend)scene.remove(friend);friend=null}
 function retry(){reset();say('در حال جستجوی دوستت...');timer=setTimeout(auto,2000+Math.random()*3000)}
 function wire(c){conn=c;const g=gen;
  c.on('open',()=>{clearTimeout(timer);seen=Date.now();say('✅ دوستت وصل شد');
   friend=chr.clone(true);scene.add(friend);nodes=[];fnodes=[];chr.traverse(o=>nodes.push(o));friend.traverse(o=>fnodes.push(o));
-  friend.visible=false;last=doors.map(d=>d.o)});
+  friend.visible=false;last=state();if(host)last.forEach((v,i)=>conn.send({i,v}))});
  c.on('data',m=>{seen=Date.now();
   if(m.p&&friend){m.p.forEach((a,i)=>{const o=fnodes[i];if(!o)return;o.position.set(a[0],a[1],a[2]);o.rotation.set(a[3],a[4],a[5],a[6]);o.visible=a[7]});
    if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
-  if(m.door!==undefined){const d=doors[m.door];if(d&&d.o!==m.o){d.o=m.o;last[m.door]=m.o;set(d.x,d.y,d.z,m.o?0:14);set(d.x,d.y+1,d.z,m.o?0:15);dirty(d.x,d.z)}}});
+  if(m.i!==undefined){apply(m.i,m.v);last[m.i]=state()[m.i]}});
  c.on('close',()=>{if(g===gen)retry()});
  c.on('error',()=>{if(g===gen)retry()})}
 let host=false;
@@ -1856,7 +1856,7 @@ auto();
 setInterval(()=>{if(!conn||!conn.open||!friend)return;if(Date.now()-seen>10000){retry();return}
  const m={p:nodes.map(o=>[o.position.x,o.position.y,o.position.z,o.rotation.x,o.rotation.y,o.rotation.z,o.rotation.order,o.visible])};
  if(host){m.t=TOD;m.w=wx}conn.send(m);
- doors.forEach((d,i)=>{if(d.o!==last[i]){last[i]=d.o;conn.send({door:i,o:d.o})}})},66);
+ state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;conn.send({i,v})}})},66);
 })();
 </script>
 </body>
