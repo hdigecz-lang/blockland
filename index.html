@@ -1819,5 +1819,39 @@ requestAnimationFrame(loop);
  const go=()=>{if(!req||d.fullscreenElement||d.webkitFullscreenElement)return;try{const p=req.call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}};
  for(const ev of['pointerup','touchend','click','keydown'])addEventListener(ev,go,true)}
 </script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+(()=>{
+const PRE='bland-hdg-';let peer,conn,friend,nodes,fnodes,last=[],tries=0;
+const box=document.createElement('div');
+box.style.cssText='position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:9999;display:flex;gap:6px;align-items:center;direction:rtl;font:14px sans-serif;color:#fff';
+const mk=t=>{const b=document.createElement('button');b.textContent=t;b.style.cssText='padding:6px 10px;border:0;border-radius:8px;background:#000a;color:#fff;font:14px sans-serif';box.appendChild(b);return b};
+const bh=mk('ساخت اتاق'),bj=mk('ورود با کد'),st=mk('👥');
+for(const e of['pointerdown','pointerup','touchstart','touchend','click','mousedown'])box.addEventListener(e,v=>v.stopPropagation());
+document.body.appendChild(box);
+const say=t=>st.textContent=t;
+function err(e){say(e.type==='peer-unavailable'?'کد پیدا نشد':'وصل نشد: '+e.type);bh.style.display=bj.style.display=''}
+function reset(){if(peer)peer.destroy();peer=conn=null}
+function wire(c){conn=c;
+ c.on('open',()=>{bh.style.display=bj.style.display='none';say('✅ دوستت وصل شد');
+  friend=chr.clone(true);scene.add(friend);nodes=[];fnodes=[];chr.traverse(o=>nodes.push(o));friend.traverse(o=>fnodes.push(o));
+  friend.visible=false;last=doors.map(d=>d.o)});
+ c.on('data',m=>{
+  if(m.p&&friend){m.p.forEach((a,i)=>{const o=fnodes[i];if(!o)return;o.position.set(a[0],a[1],a[2]);o.rotation.set(a[3],a[4],a[5],a[6]);o.visible=a[7]});
+   if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
+  if(m.door!==undefined){const d=doors[m.door];if(d&&d.o!==m.o){d.o=m.o;last[m.door]=m.o;set(d.x,d.y,d.z,m.o?0:14);set(d.x,d.y+1,d.z,m.o?0:15);dirty(d.x,d.z)}}});
+ c.on('close',()=>{say('دوستت رفت');if(friend)scene.remove(friend);friend=null;conn=null;bh.style.display=bj.style.display=''});
+ c.on('error',err)}
+let host=false;
+bh.onclick=()=>{reset();host=true;const code=String(1000+Math.floor(Math.random()*9000));say('صبر کن...');
+ peer=new Peer(PRE+code);peer.on('open',()=>say('کد اتاق: '+code));peer.on('connection',c=>{if(conn&&conn.open)c.close();else wire(c)});peer.on('error',err)};
+bj.onclick=()=>{const code=(prompt('کد اتاق را بنویس')||'').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).trim();if(!code)return;reset();host=false;say('در حال وصل شدن...');
+ peer=new Peer();peer.on('open',()=>wire(peer.connect(PRE+code)));peer.on('error',err)};
+setInterval(()=>{if(!conn||!conn.open||!friend)return;
+ const m={p:nodes.map(o=>[o.position.x,o.position.y,o.position.z,o.rotation.x,o.rotation.y,o.rotation.z,o.rotation.order,o.visible])};
+ if(host){m.t=TOD;m.w=wx}conn.send(m);
+ doors.forEach((d,i)=>{if(d.o!==last[i]){last[i]=d.o;conn.send({door:i,o:d.o})}})},66);
+})();
+</script>
 </body>
 </html>
