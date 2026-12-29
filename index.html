@@ -1135,6 +1135,7 @@ function step(dt){
       const nx=Math.max(lo,Math.min(hi,P.x+Math.max(-1,Math.min(1,ix))*k*1.6*dt));
       let ok=true;for(const z of zs){const a=Math.hypot(z.x-P.x,z.z-P.z),n2=Math.hypot(z.x-nx,z.z-P.z);if(n2<.62&&n2<a&&Math.abs(z.y-P.y)<1.5){ok=false;break}}
       if(ok){sit.mv=Math.min(1,Math.abs(nx-P.x)/(dt*1.6)||0);P.x=nx}}
+    if(window.seatFix)window.seatFix();
     return}
   let ix=inp.x,iy=inp.y;
   if(keys.d)ix+=1;if(keys.a)ix-=1;if(keys.s)iy+=1;if(keys.w)iy-=1;
@@ -1834,11 +1835,32 @@ function apply(i,v){if(state()[i]===v)return;const nd=doors.length,W=[...new Set
  else if(i===g){GR.on=v;if(v)music();else SONG.pause()}
  else{const k=i-g-1;setLamp(k,v);for(const w of SWS)if(w.type==='sw'&&w.k===k)w.rk.rotation.x=v?-.25:.25}}
 let fdog,dn,fdn;
-const pack=a=>a.map(o=>[o.position.x,o.position.y,o.position.z,o.rotation.x,o.rotation.y,o.rotation.z,o.rotation.order,o.visible,o.scale.x,o.scale.y,o.scale.z]);
-const unpack=(a,n)=>a.forEach((v,i)=>{const o=n[i];if(!o)return;o.position.set(v[0],v[1],v[2]);o.rotation.set(v[3],v[4],v[5],v[6]);o.visible=v[7];o.scale.set(v[8],v[9],v[10])});
+const r3=x=>Math.round(x*1000)/1000;
+const pack=a=>a.map(o=>[r3(o.position.x),r3(o.position.y),r3(o.position.z),r3(o.rotation.x),r3(o.rotation.y),r3(o.rotation.z),o.rotation.order,o.visible,r3(o.scale.x),r3(o.scale.y),r3(o.scale.z)]);
+/* smooth friend: buffer snapshots, draw slightly in the past and interpolate every frame */
+let buf=[],off=null,jit=0;
+const ang=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
+function mix(a,b,t,n){b.forEach((v,i)=>{const o=n[i],u=a[i]||v;if(!o)return;
+ const far=Math.abs(v[0]-u[0])+Math.abs(v[1]-u[1])+Math.abs(v[2]-u[2])>4,k=far?1:t,l=j=>u[j]+(v[j]-u[j])*k;
+ o.position.set(l(0),l(1),l(2));o.rotation.set(ang(u[3],v[3],k),ang(u[4],v[4],k),ang(u[5],v[5],k),v[6]);o.visible=v[7];o.scale.set(l(8),l(9),l(10))})}
+function push(m){const last_=buf[buf.length-1];if(last_&&m.n<=last_.n)return;
+ const d=performance.now()-m.n;if(off===null||d<off)off=d;else off+=.5;
+ jit=Math.max(d-off,jit*.97);buf.push(m);if(buf.length>40)buf.shift()}
+function smooth(){requestAnimationFrame(smooth);if(!friend||!buf.length)return;
+ const t=performance.now()-off-Math.min(300,80+jit);
+ while(buf.length>2&&buf[1].n<=t)buf.shift();
+ const a=buf[0],b=buf[1]||a,k=b.n>a.n?Math.max(0,Math.min(1,(t-a.n)/(b.n-a.n))):1;
+ mix(a.p,b.p,k,fnodes);if(fdog)mix(a.d,b.d,k,fdn)}
+smooth();
 /* the friend hears the doorbell and the music */
 const snd0=playSnd;playSnd=(k,v)=>{snd0(k,v);if(conn&&conn.open)conn.send({s:k})};
 const gram0=gramTick;gramTick=dt=>{gram0(dt);if(friend&&GR.on)SONG.volume=Math.max(SONG.volume,.6)};
+/* two players on one bench keep their own place */
+window.seatFix=()=>{if(!sit||!friend||!friend.visible)return;const f=friend.position;
+ if(Math.abs(f.z-P.z)>.4||Math.abs(f.y-P.y)>.4||Math.abs(f.x-P.x)>=.8){if(sit)sit.side=0;return}
+ const lo=sit.bn.x+.35,hi=sit.bn.x+1.65;
+ if(!sit.side){let d=P.x-f.x>.05?1:P.x-f.x<-.05?-1:host?-1:1;if((d>0?hi-f.x:f.x-lo)<.5)d=-d;sit.side=d}
+ P.x=Math.max(lo,Math.min(hi,f.x+sit.side*.8))};
 /* players are solid to each other */
 function solid(){requestAnimationFrame(solid);if(!friend||!friend.visible||boat.on||sit||bsit||sleep||rise)return;
  const f=friend.position,dx=P.x-f.x,dz=P.z-f.z,l=Math.hypot(dx,dz);if(l>=.75||Math.abs(P.y-f.y)>1.6)return;
@@ -1847,13 +1869,13 @@ solid();
 let timer,seen=0,gen=0;
 function reset(){gen++;clearTimeout(timer);if(peer)peer.destroy();peer=conn=null;if(friend)scene.remove(friend);if(fdog)scene.remove(fdog);friend=fdog=null}
 function retry(){reset();say('در حال جستجوی دوستت...');timer=setTimeout(auto,2000+Math.random()*3000)}
-function wire(c){conn=c;const g=gen;
+function wire(c){conn=c;const g=gen;buf=[];off=null;jit=0;
  c.on('open',()=>{clearTimeout(timer);seen=Date.now();say('✅ دوستت وصل شد');
   friend=chr.clone(true);scene.add(friend);nodes=[];fnodes=[];chr.traverse(o=>nodes.push(o));friend.traverse(o=>fnodes.push(o));
   friend.visible=false;fdog=dog.g.clone(true);scene.add(fdog);dn=[];fdn=[];dog.g.traverse(o=>dn.push(o));fdog.traverse(o=>fdn.push(o));fdog.visible=false;last=state();if(host)last.forEach((v,i)=>conn.send({i,v}))});
  c.on('data',m=>{seen=Date.now();
   if(m.s)snd0(m.s);
-  if(m.p&&friend){unpack(m.p,fnodes);if(fdog)unpack(m.d,fdn);
+  if(m.p&&friend){push(m);
    if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
   if(m.i!==undefined){apply(m.i,m.v);last[m.i]=state()[m.i]}});
  c.on('close',()=>{if(g===gen)retry()});
@@ -1869,11 +1891,12 @@ function join(){reset();const g=gen;host=false;
  peer.on('error',()=>{if(g===gen)retry()});timer=setTimeout(retry,12000)}
 auto();
 setInterval(()=>{if(!conn||!conn.open||!friend)return;if(Date.now()-seen>10000){retry();return}
- const m={p:pack(nodes),d:pack(dn)};
- if(host){m.t=TOD;m.w=wx}conn.send(m);
- state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;conn.send({i,v})}})},66);
+ const dc=conn.dataChannel;
+ if(!dc||dc.bufferedAmount<32768){const m={n:performance.now(),p:pack(nodes),d:pack(dn)};
+ if(host){m.t=TOD;m.w=wx}conn.send(m)}
+ state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;conn.send({i,v})}})},50);
 })();
 </script>
-<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none">v6</div>
+<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none">v7</div>
 </body>
 </html>
