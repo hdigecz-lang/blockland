@@ -1934,7 +1934,54 @@ requestAnimationFrame(loop);
  const go=()=>{if(!req||d.fullscreenElement||d.webkitFullscreenElement)return;try{const p=req.call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}};
  for(const ev of['pointerup','touchend','click','keydown'])addEventListener(ev,go,true)}
 </script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+/* relay transport: every message goes through public MQTT servers, so no direct phone-to-phone link is needed.
+   Same interface as the small part of PeerJS that the game uses. */
+(()=>{
+const URLS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],ROOT='blockland-v10-7qk3/';
+const rnd=()=>Math.random().toString(36).slice(2,10);
+const enc=m=>JSON.stringify(m,(k,v)=>v instanceof Float32Array?{$f:btoa(String.fromCharCode(...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)))}:v);
+const dec=t=>JSON.parse(t,(k,v)=>v&&v.$f!==undefined?new Float32Array(Uint8Array.from(atob(v.$f),c=>c.charCodeAt(0)).buffer):v);
+class Emitter{constructor(){this.h={}}on(e,f){(this.h[e]=this.h[e]||[]).push(f)}emit(e,a){for(const f of this.h[e]||[])f(a)}}
+class Conn extends Emitter{
+ constructor(p,to){super();this.p=p;this.peer=to;this.open=false}
+ send(d){if(this.open)this.p.pub(this.peer,{k:'data',d},!d.p)}
+ opened(){if(!this.open){this.open=true;clearInterval(this.knock);this.emit('open')}}
+ close(){if(this.closed)return;this.closed=true;clearInterval(this.knock);if(this.open)this.p.pub(this.peer,{k:'bye'},true);this.open=false;this.p.conns.delete(this.peer);this.emit('close')}}
+window.Peer=class extends Emitter{
+ constructor(id){super();this.tok=rnd();this.id=id||'g-'+this.tok;this.fixed=!!id;this.conns=new Map();this.seen=new Set();this.seq=0;this.destroyed=this.disconnected=this.ready=false;this.timers=[];
+  this.wait=setTimeout(()=>this.emit('error',{type:'network'}),10000);
+  this.cl=URLS.map(u=>{const c=mqtt.connect(u,{clientId:'bl'+rnd()+rnd(),reconnectPeriod:2000,connectTimeout:8000});
+   c.on('connect',()=>{c.subscribe(ROOT+(this.fixed?'t-'+this.tok:this.id),{qos:1},()=>this.start());if(this.fixed&&this.ready)c.subscribe(ROOT+this.id,{qos:1})});
+   c.on('message',(t,b)=>this.got(b.toString()));c.on('error',()=>{});return c})}
+ start(){if(this.started||this.destroyed)return;this.started=true;
+  /* give the second server a moment to connect too */
+  this.later(()=>{clearTimeout(this.wait);if(!this.fixed){this.ready=true;this.emit('open',this.id);return}
+   const ask=()=>this.pub(this.id,{k:'who',back:'t-'+this.tok},true);ask();this.later(ask,1000);
+   this.later(()=>{if(this.taken)return;this.ready=true;for(const c of this.cl)c.subscribe(ROOT+this.id,{qos:1});this.emit('open',this.id);
+    const beat=()=>this.pub(this.id,{k:'host',t:this.tok},false);beat();this.timers.push(setInterval(beat,2000))},3000)},1200)}
+ later(f,ms){this.timers.push(setTimeout(()=>{if(!this.destroyed)f()},ms))}
+ pub(to,m,sure){m.f=this.ready&&this.fixed?this.id:this.fixed?'t-'+this.tok:this.id;m.s=this.tok+'.'+(++this.seq);const t=enc(m);
+  for(const c of this.cl)if(c.connected)c.publish(ROOT+to,t,{qos:sure?1:0})}
+ lose(){if(this.taken)return;this.taken=true;this.emit('error',{type:'unavailable-id'})}
+ got(text){if(this.destroyed)return;let m;try{m=dec(text)}catch(e){return}
+  if(this.seen.has(m.s))return;this.seen.add(m.s);if(this.seen.size>600)this.seen.delete(this.seen.values().next().value);
+  if(m.k==='who'){if(this.ready&&this.fixed)this.pub(m.back,{k:'here'},true);return}
+  if(m.k==='here'){if(!this.ready)this.lose();return}
+  /* two hosts at once: the larger token steps down */
+  if(m.k==='host'){if(m.t!==this.tok&&m.t<this.tok)this.lose();return}
+  let c=this.conns.get(m.f);
+  if(m.k==='open'){if(!this.ready||!this.fixed)return;if(c){this.pub(m.f,{k:'ok'},true);return}
+   c=new Conn(this,m.f);this.conns.set(m.f,c);this.emit('connection',c);this.pub(m.f,{k:'ok'},true);c.opened();return}
+  if(!c)return;
+  if(m.k==='ok')c.opened();else if(m.k==='data')c.emit('data',m.d);else if(m.k==='bye'){c.open=false;c.close()}}
+ connect(to){const c=new Conn(this,to);this.conns.set(to,c);const knock=()=>this.pub(to,{k:'open'},true);knock();c.knock=setInterval(knock,1500);return c}
+ reconnect(){}
+ destroy(){if(this.destroyed)return;for(const c of[...this.conns.values()])c.close();this.destroyed=true;clearTimeout(this.wait);this.timers.forEach(clearTimeout);for(const c of this.cl)c.end()}
+};
+})();
+</script>
 <script>
 (()=>{
 const PRE='bland-hdg3-';const MAX=6;let peer,link,nodes=[],dn=[],last=[],me='!';
@@ -1965,6 +2012,8 @@ const ang=(a,b,t)=>a+Math.atan2(Math.sin(b-a),Math.cos(b-a))*t;
 function mix(a,b,t,n){b.forEach((v,i)=>{const o=n[i],u=a[i]||v;if(!o)return;
  const far=Math.abs(v[0]-u[0])+Math.abs(v[1]-u[1])+Math.abs(v[2]-u[2])>4,k=far?1:t,l=j=>u[j]+(v[j]-u[j])*k;
  o.position.set(l(0),l(1),l(2));o.rotation.set(ang(u[3],v[3],k),ang(u[4],v[4],k),ang(u[5],v[5],k),v[6]);o.visible=v[7];o.scale.set(l(8),l(9),l(10))})}
+const OI=oldSkin.map(o=>nodes.indexOf(o)),FI=fishSkin.map(o=>nodes.indexOf(o));
+function skin(f){for(const i of OI)if(f.n[i])f.n[i].visible=!f.fish;for(const i of FI)if(f.n[i])f.n[i].visible=!!f.fish}
 function add(id){const f={id,g:chr.clone(true),d:dog.g.clone(true),n:[],dn:[],buf:[],off:null,jit:0};
  scene.add(f.g,f.d);f.g.traverse(o=>f.n.push(o));f.d.traverse(o=>f.dn.push(o));f.g.visible=f.d.visible=false;F.set(id,f);return f}
 function drop(id){const f=F.get(id);if(f){scene.remove(f.g,f.d);F.delete(id)}}
@@ -1975,7 +2024,7 @@ function smooth(){requestAnimationFrame(smooth);for(const f of F.values()){const
  const t=performance.now()-f.off-Math.min(300,100+f.jit);
  while(B.length>2&&B[1].n<=t)B.shift();
  const a=B[0],b=B[1]||a,k=b.n>a.n?Math.max(0,Math.min(1,(t-a.n)/(b.n-a.n))):1;
- mix(a.p,b.p,k,f.n);mix(a.d,b.d,k,f.dn)}}
+ mix(a.p,b.p,k,f.n);skin(f);mix(a.d,b.d,k,f.dn)}}
 smooth();
 /* the friend hears the doorbell and the music */
 const out=(m,skip)=>{if(host){for(const[id,x]of C)if(id!==skip&&x.c.open&&!(m.p&&x.c.dataChannel&&x.c.dataChannel.bufferedAmount>=16384))x.c.send(m)}
@@ -1996,13 +2045,13 @@ solid();
 let timer,seen=0,gen=0,host=false;
 const tag=document.createElement('div');tag.dir='rtl';
 tag.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:9999;font:bold 14px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none';
-document.body.appendChild(tag);
+
 let why='';const label=n=>{if(n)why='';tag.textContent='سرور '+(n?n.toLocaleString('fa-IR'):'… '+why)};
 function reset(){label(0);gen++;clearTimeout(timer);if(peer)peer.destroy();peer=link=null;C.clear();for(const id of[...F.keys()])drop(id)}
 function retry(){reset();say('در حال جستجوی دوستت...');timer=setTimeout(()=>auto(),2000+Math.random()*3000)}
 function data(m){if(m.bye){drop(m.bye);return}
  if(m.s)snd0(m.s);
- if(m.p){push(F.get(m.id)||add(m.id),{n:m.n,p:unpack(m.p,BP),d:unpack(m.d,BD)});if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
+ if(m.p){const f=F.get(m.id)||add(m.id);f.fish=m.fs;push(f,{n:m.n,p:unpack(m.p,BP),d:unpack(m.d,BD)});if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
  if(m.i!==undefined){apply(m.i,m.v);last[m.i]=state()[m.i]}}
 /* host: accept one player and relay his messages to the others */
 function serve(c){const g=gen,id=c.peer;
@@ -2028,20 +2077,20 @@ function auto(n=1){reset();const g=gen;host=true;me='!';
  peer.on('error',e=>{if(g!==gen)return;why=e.type;if(e.type==='unavailable-id'){if(tag.textContent.includes('…'))join(n);else retry()}else if(!C.size)retry()})}
 function join(n){reset();const g=gen;host=false;
  peer=new Peer();peer.on('open',()=>{if(g===gen)wire(peer.connect(PRE+'s'+n),n)});
- peer.on('error',e=>{if(g===gen){why=e.type;retry()}});timer=setTimeout(()=>{why='timeout';retry()},12000)}
+ peer.on('error',e=>{if(g===gen){why=e.type;retry()}});timer=setTimeout(()=>{why='timeout';retry()},25000)}
 /* leaving the page frees the seat (and the server id) right away */
 document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();else auto()});
 addEventListener('pagehide',reset);
 addEventListener('pageshow',e=>{if(e.persisted)auto()});
 if(!document.hidden)auto();
 setInterval(()=>{const now=Date.now();
- if(host){for(const x of[...C.values()])if(now-x.seen>10000)x.gone();if(!C.size)return}
+ if(host){for(const x of[...C.values()])if(now-x.seen>(x.c.open?10000:25000))x.gone();if(!C.size)return}
  else{if(!link||!link.open)return;if(now-seen>10000){retry();return}}
- const m={n:performance.now(),p:pack(nodes,BP,MP),d:pack(dn,BD,MD)};
+ const m={fs:isFisher?1:0,n:performance.now(),p:pack(nodes,BP,MP),d:pack(dn,BD,MD)};
  if(host){m.id='!';m.t=TOD;m.w=wx}out(m);
  state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;out({i,v})}})},66);
 })();
 </script>
-<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none">v11</div>
+<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;">v10</div>
 </body>
 </html>
