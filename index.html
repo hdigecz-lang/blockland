@@ -1937,7 +1937,7 @@ requestAnimationFrame(loop);
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 (()=>{
-const PRE='bland-hdg2-';const MAX=6;let peer,link,nodes=[],dn=[],last=[],me='!';
+const PRE='bland-hdg3-';const MAX=6;let peer,link,nodes=[],dn=[],last=[],me='!';
 const F=new Map(),C=new Map(); /* F: other players on screen, C: host's connections */
 chr.traverse(o=>nodes.push(o));dog.g.traverse(o=>dn.push(o));
 const say=()=>{};
@@ -1994,34 +1994,46 @@ function solid(){requestAnimationFrame(solid);if(boat.on||sit||bsit||sleep||rise
   const k=.75-l,nx=P.x+(l>.01?dx/l:me<o.id?1:-1)*k,nz=P.z+(l>.01?dz/l:0)*k;if(!hit(nx,P.y,P.z))P.x=nx;if(!hit(P.x,P.y,nz))P.z=nz}}
 solid();
 let timer,seen=0,gen=0,host=false;
-function reset(){gen++;clearTimeout(timer);if(peer)peer.destroy();peer=link=null;C.clear();for(const id of[...F.keys()])drop(id)}
-function retry(){reset();say('در حال جستجوی دوستت...');timer=setTimeout(auto,2000+Math.random()*3000)}
+const tag=document.createElement('div');tag.dir='rtl';
+tag.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:9999;font:bold 14px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none';
+document.body.appendChild(tag);
+let why='';const label=n=>{if(n)why='';tag.textContent='سرور '+(n?n.toLocaleString('fa-IR'):'… '+why)};
+function reset(){label(0);gen++;clearTimeout(timer);if(peer)peer.destroy();peer=link=null;C.clear();for(const id of[...F.keys()])drop(id)}
+function retry(){reset();say('در حال جستجوی دوستت...');timer=setTimeout(()=>auto(),2000+Math.random()*3000)}
 function data(m){if(m.bye){drop(m.bye);return}
  if(m.s)snd0(m.s);
  if(m.p){push(F.get(m.id)||add(m.id),{n:m.n,p:unpack(m.p,BP),d:unpack(m.d,BD)});if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
  if(m.i!==undefined){apply(m.i,m.v);last[m.i]=state()[m.i]}}
 /* host: accept one player and relay his messages to the others */
 function serve(c){const g=gen,id=c.peer;
- if(C.size>=MAX-1){c.on('open',()=>setTimeout(()=>c.close(),200));return}
+ if(C.size>=MAX-1){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),1000)});return}
  const x={c,seen:Date.now()};C.set(id,x);
  const gone=()=>{if(g!==gen||C.get(id)!==x)return;C.delete(id);drop(id);c.close();out({bye:id})};
  c.on('open',()=>{last=state();last.forEach((v,i)=>c.send({i,v}))});
  c.on('data',m=>{if(g!==gen||C.get(id)!==x)return;x.seen=Date.now();m.id=id;data(m);out(m,id)});
  c.on('close',gone);c.on('error',gone);x.gone=gone}
 /* guest: single connection to the host */
-function wire(c){link=c;const g=gen;
- c.on('open',()=>{clearTimeout(timer);seen=Date.now();me=peer.id;last=state()});
- c.on('data',m=>{if(g!==gen)return;seen=Date.now();if(m.p&&!m.id)m.id='!';data(m)});
+function wire(c,n){link=c;const g=gen;
+ c.on('open',()=>{seen=Date.now();me=peer.id;last=state()});
+ c.on('data',m=>{if(g!==gen)return;if(m.full){auto(n+1);return}
+  clearTimeout(timer);label(n);seen=Date.now();if(m.p&&!m.id)m.id='!';data(m)});
  c.on('close',()=>{if(g===gen)retry()});
  c.on('error',()=>{if(g===gen)retry()})}
-function auto(){reset();const g=gen;host=true;me='!';
- peer=new Peer(PRE+'main');
+/* room n has one fixed id, so there can never be two of them; only a "full" answer moves you to n+1 */
+function auto(n=1){reset();const g=gen;host=true;me='!';
+ peer=new Peer(PRE+'s'+n);
+ peer.on('open',()=>{if(g===gen)label(n)});
  peer.on('connection',c=>{if(g===gen)serve(c)});
- peer.on('error',e=>{if(g!==gen)return;if(e.type==='unavailable-id')join();else if(!C.size)retry()})}
-function join(){reset();const g=gen;host=false;
- peer=new Peer();peer.on('open',()=>{if(g===gen)wire(peer.connect(PRE+'main'))});
- peer.on('error',()=>{if(g===gen)retry()});timer=setTimeout(retry,12000)}
-auto();
+ peer.on('disconnected',()=>{const p=peer;setTimeout(()=>{if(g===gen&&!p.destroyed&&p.disconnected)p.reconnect()},1000)});
+ peer.on('error',e=>{if(g!==gen)return;why=e.type;if(e.type==='unavailable-id'){if(tag.textContent.includes('…'))join(n);else retry()}else if(!C.size)retry()})}
+function join(n){reset();const g=gen;host=false;
+ peer=new Peer();peer.on('open',()=>{if(g===gen)wire(peer.connect(PRE+'s'+n),n)});
+ peer.on('error',e=>{if(g===gen){why=e.type;retry()}});timer=setTimeout(()=>{why='timeout';retry()},12000)}
+/* leaving the page frees the seat (and the server id) right away */
+document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();else auto()});
+addEventListener('pagehide',reset);
+addEventListener('pageshow',e=>{if(e.persisted)auto()});
+if(!document.hidden)auto();
 setInterval(()=>{const now=Date.now();
  if(host){for(const x of[...C.values()])if(now-x.seen>10000)x.gone();if(!C.size)return}
  else{if(!link||!link.open)return;if(now-seen>10000){retry();return}}
@@ -2030,6 +2042,6 @@ setInterval(()=>{const now=Date.now();
  state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;out({i,v})}})},66);
 })();
 </script>
-<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none">v9</div>
+<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none">v11</div>
 </body>
 </html>
