@@ -1605,14 +1605,14 @@ function dogUpdate(dt,now){const d0=dog,dP=Math.hypot(P.x-d0.x,P.z-d0.z);
  const inH=d0.x>38.4&&d0.x<41.6&&d0.z>38.4&&d0.z<41.6;
  if(d0.mode&&(d0.stuck>4||d0.y<-8)){d0.x=KN.ix;d0.z=KN.iz;d0.y=13;d0.vy=0;d0.stuck=0;d0.st=2}
  let tx=P.x,tz=P.z;
- if(d0.mode){const dr=DM[KN.dx+','+KN.dz];if(dr&&Math.hypot(d0.x-KN.dx-.5,d0.z-KN.dz-.5)<3)dr.o=true;
+ if(d0.mode){const dr=DM[KN.dx+','+KN.dz];if(dr&&Math.hypot(d0.x-KN.dx-.5,d0.z-KN.dz-.5)<3&&d0.st!==2&&!(dr.lock>performance.now()))dr.o=true;
    if(inH)d0.st=2;else if(d0.st===2)d0.st=0;
    if(d0.st===0){tx=KN.ax;tz=KN.az;if(Math.hypot(d0.x-tx,d0.z-tz)<.6)d0.st=1}
    if(d0.st===1){tx=KN.bx;tz=KN.bz}
    if(d0.st===2){tx=KN.ix;tz=KN.iz}}
  if(zt){tx=zt.x;tz=zt.z}
  else if(sitTarget){tx=sitTarget.x;tz=sitTarget.z}
- else if(playing){const dr2=DM[KN.dx+','+KN.dz];if(dr2&&Math.hypot(d0.x-KN.dx-.5,d0.z-KN.dz-.5)<3)dr2.o=true;
+ else if(playing){const dr2=DM[KN.dx+','+KN.dz];if(dr2&&Math.hypot(d0.x-KN.dx-.5,d0.z-KN.dz-.5)<3&&!inH&&!(dr2.lock>performance.now()))dr2.o=true;
   if(!inH){tx=(d0.x>37.7&&Math.abs(d0.z-KN.az)<1)?KN.bx:KN.ax;tz=KN.az}
   else{d0.pt-=dt;if(d0.pt<=0){d0.pt=.7+Math.random()*1.3;d0.ptx=39.3+Math.random()*1.4;d0.ptz=39.3+Math.random()*2.4;
     if(Math.random()<.65){bark(Math.max(.25,1-dP/16));d0.bark=1}if(Math.random()<.45&&d0.gr){d0.vy=6.5;d0.gr=false}}
@@ -1762,9 +1762,9 @@ function tick(o,now){if(!o||o.done||!started)return;if(!CAN_DIG){crack.visible=f
 const onChest=c=>Math.abs(P.x-c.x-.5)<.8&&Math.abs(P.z-c.z-.5)<.8&&P.y>c.y+.5&&P.y<c.y+1.6;
 function clearDoor(d){for(const e of[P,dog,...zs,...sheeps]){
   if(Math.abs(e.x-d.x-.5)>=.82||Math.abs(e.z-d.z-.5)>=.8||Math.abs(e.y-d.y)>=1.5)continue;
-  const s=e.x<d.x+.5?-1:1;for(const k of[s,-s]){const nx=d.x+.5+k*.82;if(!hit(nx,e.y,e.z)){e.x=nx;break}}}
+  const s=e.x<d.x+.5?-1:1;f:for(const z of[e.z,d.z+.5])for(const k of[s,-s]){const nx=d.x+.5+k*.83;if(!hit(nx,e.y,z)){e.x=nx;e.z=z;break f}}}
  if(hit(P.x,P.y,P.z))d.o=true}
-function toggleDoor(d){const was=d.o;d.o=!d.o;if(!d.o)clearDoor(d);if(d.o!==was)playSnd(d.o?'door':'doorc')}
+function toggleDoor(d){const was=d.o;d.o=!d.o;d.lock=performance.now()+8000;if(!d.o)clearDoor(d);if(d.o!==was)playSnd(d.o?'door':'doorc')}
 /* the swung-open panel stands outside its block, so tap it directly */
 function openDoorAt(sx,sy){camera.updateMatrixWorld();const o=camera.position;if(sx===undefined){sx=innerWidth/2;sy=innerHeight/2}
  const v=new THREE.Vector3(sx/innerWidth*2-1,1-sy/innerHeight*2,.5).unproject(camera).sub(o).normalize();
@@ -1939,14 +1939,14 @@ requestAnimationFrame(loop);
 /* relay transport: every message goes through public MQTT servers, so no direct phone-to-phone link is needed.
    Same interface as the small part of PeerJS that the game uses. */
 (()=>{
-const URLS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],ROOT='blockland-v10-7qk3/';
+const URLS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],ROOT='blockland-v11-7qk3/';
 const rnd=()=>Math.random().toString(36).slice(2,10);
 const enc=m=>JSON.stringify(m,(k,v)=>v instanceof Float32Array?{$f:btoa(String.fromCharCode(...new Uint8Array(v.buffer,v.byteOffset,v.byteLength)))}:v);
 const dec=t=>JSON.parse(t,(k,v)=>v&&v.$f!==undefined?new Float32Array(Uint8Array.from(atob(v.$f),c=>c.charCodeAt(0)).buffer):v);
 class Emitter{constructor(){this.h={}}on(e,f){(this.h[e]=this.h[e]||[]).push(f)}emit(e,a){for(const f of this.h[e]||[])f(a)}}
 class Conn extends Emitter{
  constructor(p,to){super();this.p=p;this.peer=to;this.open=false}
- send(d){if(this.open)this.p.pub(this.peer,{k:'data',d},!d.p)}
+ send(d){if(this.open)this.p.pub(this.peer,{k:'data',d},!d.p&&d.pg===undefined&&d.po===undefined)}
  opened(){if(!this.open){this.open=true;clearInterval(this.knock);this.emit('open')}}
  close(){if(this.closed)return;this.closed=true;clearInterval(this.knock);if(this.open)this.p.pub(this.peer,{k:'bye'},true);this.open=false;this.p.conns.delete(this.peer);this.emit('close')}}
 window.Peer=class extends Emitter{
@@ -1963,7 +1963,7 @@ window.Peer=class extends Emitter{
     const beat=()=>this.pub(this.id,{k:'host',t:this.tok},false);beat();this.timers.push(setInterval(beat,2000))},3000)},1200)}
  later(f,ms){this.timers.push(setTimeout(()=>{if(!this.destroyed)f()},ms))}
  pub(to,m,sure){m.f=this.ready&&this.fixed?this.id:this.fixed?'t-'+this.tok:this.id;m.s=this.tok+'.'+(++this.seq);const t=enc(m);
-  for(const c of this.cl)if(c.connected)c.publish(ROOT+to,t,{qos:sure?1:0})}
+  for(const c of this.cl)if(c.connected&&(sure||!(c.stream&&c.stream.socket&&c.stream.socket.bufferedAmount>8192)))c.publish(ROOT+to,t,{qos:sure?1:0})}
  lose(){if(this.taken)return;this.taken=true;this.emit('error',{type:'unavailable-id'})}
  got(text){if(this.destroyed)return;let m;try{m=dec(text)}catch(e){return}
   if(this.seen.has(m.s))return;this.seen.add(m.s);if(this.seen.size>600)this.seen.delete(this.seen.values().next().value);
@@ -1992,7 +1992,7 @@ const state=()=>[...doors.map(d=>!!d.o),...[...new Set(Object.values(WD))].map(w
 function music(){if(GR.on&&SONG.paused){const p=SONG.play();if(p&&p.catch)p.catch(()=>{})}}
 for(const e of['pointerdown','touchend'])addEventListener(e,()=>{unlockAudio();music()},true);
 function apply(i,v){if(state()[i]===v)return;const nd=doors.length,W=[...new Set(Object.values(WD))],C=Object.values(CH),g=nd+W.length+C.length;
- if(i<nd){const d=doors[i];d.o=v;set(d.x,d.y,d.z,v?0:14);set(d.x,d.y+1,d.z,v?0:15);dirty(d.x,d.z)}
+ if(i<nd){const d=doors[i];d.o=v;d.lock=performance.now()+8000;if(!v)clearDoor(d)}
  else if(i<nd+W.length)W[i-nd].o=v;
  else if(i<g)C[i-nd-W.length].o=v;
  else if(i===g){GR.on=v;if(v)music();else SONG.pause()}
@@ -2003,7 +2003,7 @@ const ORD=['XYZ','YXZ','ZXY','ZYX','YZX','XZY'];
 const vals=o=>[r3(o.position.x),r3(o.position.y),r3(o.position.z),r3(o.rotation.x),r3(o.rotation.y),r3(o.rotation.z),ORD.indexOf(o.rotation.order),o.visible?1:0,r3(o.scale.x),r3(o.scale.y),r3(o.scale.z)];
 /* light packets: only parts that ever moved from the start pose are sent, as compact binary */
 const BP=nodes.map(vals),BD=dn.map(vals),MP=[1],MD=[1];
-function pack(a,base,mv){const out=[];a.forEach((o,i)=>{const v=vals(o);if(!mv[i]&&v.some((x,j)=>Math.abs(x-base[i][j])>.002))mv[i]=1;if(mv[i])out.push(i,...v)});return new Float32Array(out)}
+function pack(a,base,mv){const out=[];a.forEach((o,i)=>{const v=vals(o);if(v.some((x,j)=>Math.abs(x-base[i][j])>.002))out.push(i,...v)});return new Float32Array(out)}
 const full=v=>[v[0],v[1],v[2],v[3],v[4],v[5],ORD[v[6]],!!v[7],v[8],v[9],v[10]];
 function unpack(buf,base){const q=ArrayBuffer.isView(buf)?new Float32Array(buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)):new Float32Array(buf);
  const r=base.slice();for(let k=0;k+11<q.length;k+=12)r[q[k]]=q.subarray(k+1,k+12);return r.map(full)}
@@ -2019,11 +2019,12 @@ function add(id){const f={id,g:chr.clone(true),d:dog.g.clone(true),n:[],dn:[],bu
 function drop(id){const f=F.get(id);if(f){scene.remove(f.g,f.d);F.delete(id)}}
 function push(f,m){const l=f.buf[f.buf.length-1];if(l&&m.n<=l.n)return;
  const d=performance.now()-m.n;if(f.off===null||d<f.off)f.off=d;else f.off+=.5;
- f.jit=Math.max(d-f.off,f.jit*.97);f.buf.push(m);if(f.buf.length>40)f.buf.shift()}
+ f.jit=Math.max(d-f.off,f.jit*.995);f.buf.push(m);if(f.buf.length>40)f.buf.shift()}
 function smooth(){requestAnimationFrame(smooth);for(const f of F.values()){const B=f.buf;if(!B.length)continue;
- const t=performance.now()-f.off-Math.min(300,100+f.jit);
+ const want=Math.min(600,Math.max(110,f.jit+80));if(f.dl===undefined)f.dl=want;f.dl+=Math.max(-.7,Math.min(4,want-f.dl));
+ const t=performance.now()-f.off-f.dl;
  while(B.length>2&&B[1].n<=t)B.shift();
- const a=B[0],b=B[1]||a,k=b.n>a.n?Math.max(0,Math.min(1,(t-a.n)/(b.n-a.n))):1;
+ const a=B[0],b=B[1]||a,k=b.n>a.n?Math.max(0,Math.min(1+120/(b.n-a.n),(t-a.n)/(b.n-a.n))):1;
  mix(a.p,b.p,k,f.n);skin(f);mix(a.d,b.d,k,f.dn)}}
 smooth();
 /* the friend hears the doorbell and the music */
@@ -2043,6 +2044,15 @@ function solid(){requestAnimationFrame(solid);if(boat.on||sit||bsit||sleep||rise
   const k=.75-l,nx=P.x+(l>.01?dx/l:me<o.id?1:-1)*k,nz=P.z+(l>.01?dz/l:0)*k;if(!hit(nx,P.y,P.z))P.x=nx;if(!hit(P.x,P.y,nz))P.z=nz}}
 solid();
 let timer,seen=0,gen=0,host=false;
+const png=document.createElement('div');png.dir='ltr';
+png.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:calc(8px + env(safe-area-inset-left,0px));z-index:9999;font:900 13px Arial Black,Arial,sans-serif;pointer-events:none';
+document.body.appendChild(png);let pongAt=0;
+const noPing=()=>{png.textContent='999 ms';png.style.color='#ff4d4d'};noPing();
+function ping(m,c){if(m.pg!==undefined){c.send({po:m.pg});return true}
+ if(m.po===undefined)return false;const ms=Math.round(performance.now()-m.po);pongAt=Date.now();png.textContent=ms+' ms';png.style.color=ms<200?'#3dff6e':'#ff4d4d';return true}
+addEventListener('offline',()=>{pongAt=0;noPing()});
+setInterval(()=>{if(Date.now()-pongAt>5000||navigator.onLine===false)noPing();const m={pg:performance.now()};
+ if(host){for(const x of C.values())if(x.c.open)x.c.send(m)}else if(link&&link.open)link.send(m)},1000);
 const tag=document.createElement('div');tag.dir='rtl';
 tag.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:9999;font:bold 14px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none';
 
@@ -2052,19 +2062,19 @@ function retry(){reset();say('در حال جستجوی دوستت...');timer=set
 function data(m){if(m.bye){drop(m.bye);return}
  if(m.s)snd0(m.s);
  if(m.p){const f=F.get(m.id)||add(m.id);f.fish=m.fs;push(f,{n:m.n,p:unpack(m.p,BP),d:unpack(m.d,BD)});if(m.t!==undefined){TOD=m.t;wx=m.w;wT=999}}
- if(m.i!==undefined){apply(m.i,m.v);last[m.i]=state()[m.i]}}
+ if(m.i!==undefined){apply(m.i,m.v);last[m.i]=m.v}}
 /* host: accept one player and relay his messages to the others */
 function serve(c){const g=gen,id=c.peer;
  if(C.size>=MAX-1){c.on('open',()=>{c.send({full:1});setTimeout(()=>c.close(),1000)});return}
  const x={c,seen:Date.now()};C.set(id,x);
  const gone=()=>{if(g!==gen||C.get(id)!==x)return;C.delete(id);drop(id);c.close();out({bye:id})};
  c.on('open',()=>{last=state();last.forEach((v,i)=>c.send({i,v}))});
- c.on('data',m=>{if(g!==gen||C.get(id)!==x)return;x.seen=Date.now();m.id=id;data(m);out(m,id)});
+ c.on('data',m=>{if(g!==gen||C.get(id)!==x)return;x.seen=Date.now();if(ping(m,c))return;m.id=id;data(m);out(m,id)});
  c.on('close',gone);c.on('error',gone);x.gone=gone}
 /* guest: single connection to the host */
 function wire(c,n){link=c;const g=gen;
  c.on('open',()=>{seen=Date.now();me=peer.id;last=state()});
- c.on('data',m=>{if(g!==gen)return;if(m.full){auto(n+1);return}
+ c.on('data',m=>{if(g!==gen)return;if(ping(m,c)){seen=Date.now();return}if(m.full){auto(n+1);return}
   clearTimeout(timer);label(n);seen=Date.now();if(m.p&&!m.id)m.id='!';data(m)});
  c.on('close',()=>{if(g===gen)retry()});
  c.on('error',()=>{if(g===gen)retry()})}
@@ -2091,6 +2101,6 @@ setInterval(()=>{const now=Date.now();
  state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;out({i,v})}})},66);
 })();
 </script>
-<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;">v10</div>
+<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;">v11</div>
 </body>
 </html>
