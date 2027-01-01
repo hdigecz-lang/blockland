@@ -325,7 +325,7 @@ function benchOK(x,z,types){const t=colTop(x,z);if(colTop(x+1,z)!==t||!types.inc
 /* scene */
 const SKY=0x8fc8ff;
 const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
-const PRMAX=Math.min(devicePixelRatio*1.5,2.5);let PR=Math.min(PRMAX,2);renderer.setPixelRatio(PR);renderer.powerPreference='high-performance';atlas.anisotropy=renderer.capabilities.getMaxAnisotropy();
+const PRMAX=Math.min(devicePixelRatio*1.5,3);let PR=Math.min(PRMAX,2.25);renderer.setPixelRatio(PR);renderer.powerPreference='high-performance';atlas.anisotropy=renderer.capabilities.getMaxAnisotropy();
 const scene=new THREE.Scene();scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,55,135);
 const camera=new THREE.PerspectiveCamera(72,1,.05,190);camera.rotation.order='YXZ';
 function resize(){renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.fov=camera.aspect<1?88:72;camera.updateProjectionMatrix()}
@@ -681,7 +681,7 @@ function wardTick(dt){for(const w of WDL){w.a+=((w.o?1:0)-w.a)*Math.min(1,dt*6);
 let GR=null;
 {const H=houses.find(h=>h.sx===1&&h.sz===1),g=new THREE.Group(),X=H.hx-.5,Y=H.gy+1,Z=H.hz+1.56;g.position.set(X,Y,Z);scene.add(g);
  /* realistic materials: fine textures plus baked light and shine on every vertex */
- const tx=(w,h,fn)=>{const t=ctex2(w,h,fn);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;return t};
+ const tx=(w,h,fn)=>{const t=ctex2(w,h,fn);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=renderer.capabilities.getMaxAnisotropy();t.needsUpdate=true;return t};
  const grain=(base,seed)=>tx(128,128,c=>{for(let y=0;y<128;y++)for(let x=0;x<128;x++){const w=x+5*Math.sin(y/19+seed)+2*Math.sin(y/7+x/23),k=1+.11*Math.sin(w/2.3)*Math.sin(w/7.1+seed)+.07*Math.sin(w*1.7)+(hash(x,y,seed,9)-.5)*.09;c.fillStyle=`rgb(${base.map(v=>Math.min(255,v*k)|0)})`;c.fillRect(x,y,1,1)}});
  const mat0=(map,extra)=>{const m=new THREE.MeshBasicMaterial(Object.assign({map,vertexColors:true},extra));LIT.push({m,b:new THREE.Color(1,1,1)});return m};
  const plain=col=>tx(4,4,c=>{c.fillStyle=col;c.fillRect(0,0,4,4)});
@@ -1116,7 +1116,7 @@ const newsCv=document.createElement('canvas');newsCv.width=512;newsCv.height=640
  text('از اون‌ور آب به دهکده اومد',256,548,28,ink,420);
  text('می‌گن رازش توی دست‌های خودته...',256,584,21,'#8a2a1a',420);
 }
-const NEWS=(()=>{const t=(window.newsTrees||[]).filter(([x,z])=>get(x,13,z)&&get(x,14,z)).sort((a,b)=>Math.hypot(a[0]-32,a[1]-32)-Math.hypot(b[0]-32,b[1]-32))[0];if(!t)return null;
+const NEWS=(()=>{return null; /* newspaper taken off the tree */const t=(window.newsTrees||[]).filter(([x,z])=>get(x,13,z)&&get(x,14,z)).sort((a,b)=>Math.hypot(a[0]-32,a[1]-32)-Math.hypot(b[0]-32,b[1]-32))[0];if(!t)return null;
  const[x,z]=t,ax=Math.abs(32.5-x-.5)>Math.abs(32.5-z-.5),s=Math.sign(32.5-(ax?x:z)-.5)||1,tex=new THREE.CanvasTexture(newsCv),m=new THREE.MeshBasicMaterial({map:tex});
  LIT.push({m,b:new THREE.Color(1,1,1)});const b=new THREE.Mesh(new THREE.PlaneGeometry(.6,.75),m);
  b.position.set(x+.5+(ax?s*.52:0),14.05,z+.5+(ax?0:s*.52));b.rotation.y=ax?s*Math.PI/2:(s>0?0:Math.PI);scene.add(b);return b})();
@@ -2105,6 +2105,11 @@ setInterval(()=>{const now=Date.now();
  state().forEach((v,i)=>{if(v!==last[i]){last[i]=v;out({i,v})}})},66);
 })();
 </script>
-<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;">v11</div>
+<script>
+(()=>{if(!/^https?:$/.test(location.protocol))return;let gone=false;
+const block=()=>{if(gone||navigator.onLine!==false)return;gone=true;location.replace(location.pathname+'?offline='+Date.now())};
+addEventListener('offline',block);document.addEventListener('visibilitychange',block);setInterval(block,1000);block()})();
+</script>
+<div style="position:fixed;left:6px;bottom:4px;z-index:9999;font:bold 12px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none;">v10</div>
 </body>
 </html>
