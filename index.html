@@ -1967,6 +1967,7 @@ window.Peer=class extends Emitter{
  lose(){if(this.taken)return;this.taken=true;this.emit('error',{type:'unavailable-id'})}
  got(text){if(this.destroyed)return;let m;try{m=dec(text)}catch(e){return}
   if(this.seen.has(m.s))return;this.seen.add(m.s);if(this.seen.size>600)this.seen.delete(this.seen.values().next().value);
+  if(m.k==='echo'){if(m.s.startsWith(this.tok+'.'))this.emit('echo',m.at);return}
   if(m.k==='who'){if(this.ready&&this.fixed)this.pub(m.back,{k:'here'},true);return}
   if(m.k==='here'){if(!this.ready)this.lose();return}
   /* two hosts at once: the larger token steps down */
@@ -1977,6 +1978,7 @@ window.Peer=class extends Emitter{
   if(!c)return;
   if(m.k==='ok')c.opened();else if(m.k==='data')c.emit('data',m.d);else if(m.k==='bye'){c.open=false;c.close()}}
  connect(to){const c=new Conn(this,to);this.conns.set(to,c);const knock=()=>this.pub(to,{k:'open'},true);knock();c.knock=setInterval(knock,1500);return c}
+ echo(){if(this.ready&&this.fixed)this.pub('t-'+this.tok,{k:'echo',at:performance.now()},false)}
  reconnect(){}
  destroy(){if(this.destroyed)return;for(const c of[...this.conns.values()])c.close();this.destroyed=true;clearTimeout(this.wait);this.timers.forEach(clearTimeout);for(const c of this.cl)c.end()}
 };
@@ -2049,10 +2051,11 @@ png.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));l
 document.body.appendChild(png);let pongAt=0;
 const noPing=()=>{png.textContent='999 ms';png.style.color='#ff4d4d'};noPing();
 function ping(m,c){if(m.pg!==undefined){c.send({po:m.pg});return true}
- if(m.po===undefined)return false;const ms=Math.round(performance.now()-m.po);pongAt=Date.now();png.textContent=ms+' ms';png.style.color=ms<200?'#3dff6e':'#ff4d4d';return true}
+ if(m.po===undefined)return false;showPing(m.po);return true}
+function showPing(at){const ms=Math.round(performance.now()-at);pongAt=Date.now();png.textContent=ms+' ms';png.style.color=ms<200?'#3dff6e':'#ff4d4d'}
 addEventListener('offline',()=>{pongAt=0;noPing()});
 setInterval(()=>{if(Date.now()-pongAt>5000||navigator.onLine===false)noPing();const m={pg:performance.now()};
- if(host){for(const x of C.values())if(x.c.open)x.c.send(m)}else if(link&&link.open)link.send(m)},1000);
+ if(host){if(!C.size&&peer)peer.echo();for(const x of C.values())if(x.c.open)x.c.send(m)}else if(link&&link.open)link.send(m)},1000);
 const tag=document.createElement('div');tag.dir='rtl';
 tag.style.cssText='position:fixed;top:calc(6px + env(safe-area-inset-top,0px));right:calc(8px + env(safe-area-inset-right,0px));z-index:9999;font:bold 14px sans-serif;color:#fff;text-shadow:0 0 3px #000;pointer-events:none';
 
@@ -2082,6 +2085,7 @@ function wire(c,n){link=c;const g=gen;
 function auto(n=1){reset();const g=gen;host=true;me='!';
  peer=new Peer(PRE+'s'+n);
  peer.on('open',()=>{if(g===gen)label(n)});
+ peer.on('echo',at=>{if(g===gen&&!C.size)showPing(at)});
  peer.on('connection',c=>{if(g===gen)serve(c)});
  peer.on('disconnected',()=>{const p=peer;setTimeout(()=>{if(g===gen&&!p.destroyed&&p.disconnected)p.reconnect()},1000)});
  peer.on('error',e=>{if(g!==gen)return;why=e.type;if(e.type==='unavailable-id'){if(tag.textContent.includes('…'))join(n);else retry()}else if(!C.size)retry()})}
